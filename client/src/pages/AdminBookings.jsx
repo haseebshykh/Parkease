@@ -1,0 +1,16 @@
+import { useMemo, useState } from "react";
+import { Alert, Button, Card, Container, Form, Table } from "react-bootstrap";
+import StatusBadge from "../components/StatusBadge.jsx";
+import { useParking } from "../context/ParkingContext.jsx";
+import { formatDateTime } from "../utils/date.js";
+import { formatCurrency } from "../utils/format.js";
+
+export default function AdminBookings() {
+  const { bookings, cancelBooking } = useParking();
+  const [status, setStatus] = useState("all");
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState({ type: "", text: "" });
+  const rows = useMemo(() => bookings.filter((item) => (status === "all" || item.status === status) && `${item.bookingCode} ${item.userName} ${item.vehicleNo} ${item.slotCode}`.toLowerCase().includes(query.toLowerCase())), [bookings,status,query]);
+  async function cancel(id) { if (!window.confirm("Cancel this reservation and release its parking slot?")) return; try { const data = await cancelBooking(id); setNotice({ type:"success", text:data.message }); } catch(error) { setNotice({ type:"danger", text:error.message }); } }
+  return <Container className="page-space"><div className="premium-page-title"><span className="eyebrow">BOOKING MANAGEMENT</span><h1>Reservation, check-in and completion records</h1><p>Operators control physical entry and exit; administrators retain complete visibility.</p></div>{notice.text && <Alert variant={notice.type}>{notice.text}</Alert>}<div className="filter-panel-pro d-flex gap-3 flex-wrap"><Form.Control style={{maxWidth:420}} placeholder="Search booking, customer, vehicle or slot" value={query} onChange={(e)=>setQuery(e.target.value)} /><Form.Select style={{maxWidth:240}} value={status} onChange={(e)=>setStatus(e.target.value)}><option value="all">All statuses</option>{["CONFIRMED","CHECKED_IN","COMPLETED","CANCELLED","EXPIRED"].map((item)=><option key={item} value={item}>{item.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase())}</option>)}</Form.Select></div><Card className="table-card-pro border-0 mt-4"><Card.Body><div className="table-responsive"><Table hover className="premium-table"><thead><tr><th>Booking</th><th>Customer</th><th>Vehicle</th><th>Slot</th><th>Timing</th><th>Status</th><th>Billing</th><th>Action</th></tr></thead><tbody>{rows.map((item)=><tr key={item.id}><td><strong>{item.bookingCode}</strong><small>{item.createdAt ? formatDateTime(item.createdAt) : ""}</small></td><td><strong>{item.userName}</strong><small>{item.userCnicMasked}<br />{item.userEmail}</small></td><td><strong>{item.vehicleNo}</strong><small>{item.vehicleType} {item.vehicleMake}</small></td><td><strong>{item.slotCode}</strong><small>{item.locationName}</small></td><td><span>Scheduled {formatDateTime(item.scheduledEntryAt)}</span><small>In {formatDateTime(item.actualEntryAt)}<br />Out {formatDateTime(item.actualExitAt)}</small></td><td><StatusBadge status={item.status}/></td><td><strong>{item.status==="COMPLETED"?formatCurrency(item.finalAmount):"Pending"}</strong><small>{item.receiptNo||item.paymentStatus}</small></td><td>{item.status==="CONFIRMED"?<Button size="sm" variant="outline-danger" onClick={()=>cancel(item.id)}>Cancel</Button>:"—"}</td></tr>)}{!rows.length&&<tr><td colSpan="8">No matching bookings.</td></tr>}</tbody></Table></div></Card.Body></Card></Container>;
+}
